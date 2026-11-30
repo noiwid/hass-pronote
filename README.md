@@ -1,5 +1,5 @@
-> **Unofficial `messagerie` branch** (noiwid/hass-pronote), based on 2.8.0, until the pull requests below are merged upstream:
-> - messaging: a `[...]_discussions` sensor with the unread messages of each discussion, and a `new_message` event (#176, #237);
+> **Unofficial `messagerie` branch** (noiwid/hass-pronote), based on 2.9.0, until the pull requests below are merged upstream:
+> - messaging: the `[...]_discussions` sensor of 2.9.0, with the unread messages of each discussion, and a `new_message` event (#237);
 > - information: `read`, `acknowledgment_required`, `acknowledged` attributes, and the `pronote.mark_as_read` action to mark an information or a discussion as read and to confirm reading (#236);
 > - all grades of the period in the grades sensor (the dashboard paginates them);
 > - [section-card](https://github.com/noiwid/section-card) is embedded and loaded on every dashboard, no resource to add.
@@ -94,6 +94,7 @@ This integration provides several sensors, always prefixed with `pronote_LASTNAM
 | `[...]_delays`                            | delays (current period)                              |
 | `[...]_overall_average`                   | overall average (current period)                     |
 | `[...]_information_and_surveys`           | information and surveys                              |
+| `[...]_discussions`                       | discussions (messaging): count, unread messages       |
 | `[...]_menus`                             | menus (if available)                                 |
 | `[...]_current_period`                    | current period name and dates                        |
 | `[...]_periods`                           | list of all periods                                  |
