@@ -31,6 +31,7 @@ from .const import (
     HOMEWORK_MAX_DAYS,
     INFO_SURVEY_LIMIT_MAX_DAYS,
     DISCUSSIONS_LIMIT,
+    DISCUSSIONS_TAB,
     EVENT_TYPE,
     DEFAULT_REFRESH_INTERVAL,
     DEFAULT_ALARM_OFFSET,
@@ -519,6 +520,12 @@ class PronoteDataUpdateCoordinator(TimestampDataUpdateCoordinator):
 
         async def _load_discussions():
             nonlocal fetched_discussions
+            # as in 2.9.1: a refused call makes pronotepy reset the session, which breaks the fetches below
+            if DISCUSSIONS_TAB not in client.communication.authorized_onglets:
+                fetched_discussions = []
+                self.data["discussions"] = None
+                _LOGGER.debug("Discussions tab not accessible to this account")
+                return
             try:
                 fetched_discussions = await self.hass.async_add_executor_job(
                     fetch_discussions, client
