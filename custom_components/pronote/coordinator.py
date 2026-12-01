@@ -167,19 +167,15 @@ class PronoteDataUpdateCoordinator(TimestampDataUpdateCoordinator):
         )
         self.config_entry = entry
         self.pending_marks: list[dict] = []
+        self._known_keys: dict[str, set[str]] = {"information": set(), "discussion": set()}
         self._last_message_date = None
 
     def queue_read_mark(self, kind: str, key: str, read: bool, acknowledge: bool = False) -> bool:
-        """Queue a read mark for the next refresh. False when the item is not in the current data."""
-        data = self.data or {}
-        if kind == "information":
-            known = any(
-                information_key(information) == key
-                for information in data.get("information_and_surveys") or []
-            )
-        else:
-            known = any(d["key"] == key for d in data.get("discussions") or [])
-        if not known:
+        """Queue a read mark for the next refresh. False when the item is not in the last loaded list.
+
+        Checked against the keys of the last successful load: a refresh empties self.data while it runs.
+        """
+        if key not in self._known_keys.get(kind, set()):
             return False
         others = [m for m in self.pending_marks if (m["kind"], m["key"]) != (kind, key)]
         self.pending_marks = others[-49:] + [
@@ -489,33 +485,31 @@ class PronoteDataUpdateCoordinator(TimestampDataUpdateCoordinator):
                 date_from = datetime.combine(today - timedelta(days=INFO_SURVEY_LIMIT_MAX_DAYS), datetime.min.time())
 
                 def _get_information_and_surveys():
+                    informations, acknowledgments = get_information_and_surveys(client, date_from)
                     # Fetch content while the client is alive, the formatter reads pronotepy's cache
-                    information_and_surveys = client.information_and_surveys(date_from)
-                    for information_and_survey in information_and_surveys:
+                    for information_and_survey in informations:
                         try:
                             information_and_survey.content()
                             information_and_survey.attachments()
                         except Exception as ex:
                             _LOGGER.info("Error getting information content from pronote: %s", ex)
-                    return information_and_surveys
+                    return informations, acknowledgments
 
-                information_and_surveys = await self.hass.async_add_executor_job(
-                    _get_information_and_surveys
-                )
-                try:
-                    self.data["information_acknowledgments"] = await self.hass.async_add_executor_job(
-                        information_acknowledgments, client
-                    )
-                except Exception as ex:
-                    self.data["information_acknowledgments"] = {}
-                    _LOGGER.info("Error getting information acknowledgments from pronote: %s", ex)
+                (
+                    information_and_surveys,
+                    self.data["information_acknowledgments"],
+                ) = await self.hass.async_add_executor_job(_get_information_and_surveys)
                 self.data["information_and_surveys"] = sorted(
                     information_and_surveys,
                     key=lambda information_and_survey: information_and_survey.creation_date,
                     reverse=True,
                 )
+                self._known_keys["information"] = {
+                    information_key(information) for information in information_and_surveys
+                }
             except Exception as ex:
                 self.data["information_and_surveys"] = None
+                self.data["information_acknowledgments"] = {}
                 _LOGGER.info("Error getting information_and_surveys from pronote: %s", ex)
 
         await _load_information_and_surveys()
@@ -530,6 +524,7 @@ class PronoteDataUpdateCoordinator(TimestampDataUpdateCoordinator):
                     fetch_discussions, client
                 )
                 self.data["discussions"] = format_discussions(fetched_discussions)
+                self._known_keys["discussion"] = {key for key, _, _ in fetched_discussions}
             except Exception as ex:
                 fetched_discussions = []
                 self.data["discussions"] = None
