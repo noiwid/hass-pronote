@@ -346,6 +346,18 @@ class PronoteDataUpdateCoordinator(TimestampDataUpdateCoordinator):
         current_period = await self.hass.async_add_executor_job(
             get_current_period, client
         )
+        # When the current period changes (end of a term, or the school moves the dates), the
+        # "current" lists switch to another period: comparing them would announce old items as new
+        previous_period = getattr((previous_data or {}).get("current_period"), "name", None)
+        self._period_changed = (
+            previous_period is not None
+            and getattr(current_period, "name", None) != previous_period
+        )
+        if self._period_changed:
+            _LOGGER.info(
+                "Current period changed (%s -> %s): no new_* events on this refresh",
+                previous_period, getattr(current_period, "name", None),
+            )
 
         # Lessons
         try:
@@ -746,7 +758,8 @@ class PronoteDataUpdateCoordinator(TimestampDataUpdateCoordinator):
             self, previous_data, data_key, compare_keys, event_type, format_func
     ):
         if (
-                previous_data is not None
+                not getattr(self, "_period_changed", False)
+                and previous_data is not None
                 and previous_data.get(data_key) is not None
                 and self.data.get(data_key) is not None
         ):
